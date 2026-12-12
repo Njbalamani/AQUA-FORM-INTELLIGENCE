@@ -1,0 +1,97 @@
+﻿services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-aquafarm}
+      POSTGRES_USER: ${POSTGRES_USER:-aquafarm}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aquafarm} -d ${POSTGRES_DB:-aquafarm}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - ./data/redis:/data
+
+  mqtt:
+    image: eclipse-mosquitto:2
+    ports:
+      - "${MQTT_PORT:-1883}:1883"
+    environment:
+      MQTT_USERNAME: ${MQTT_USERNAME:-aquafarm_device}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:-change-me}
+    volumes:
+      - ./integrations/mqtt/mosquitto/config:/mosquitto/config
+      - ./infra/mosquitto/data:/mosquitto/data
+      - ./infra/mosquitto/log:/mosquitto/log
+      - ./integrations/mqtt/mosquitto/entrypoint.sh:/entrypoint.sh
+    entrypoint: ["/bin/sh","/entrypoint.sh"]
+
+  ai-service:
+    build: ./ai-service
+    environment:
+      - MODEL_STORE=/app/models
+    ports:
+      - "${AI_PORT:-8001}:8001"
+    volumes:
+      - ./ai-service/models:/app/models
+
+  backend:
+    build: ./backend
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-docker}
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-aquafarm}
+      DB_USER: ${POSTGRES_USER:-aquafarm}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      MQTT_BROKER: tcp://mqtt:1883
+      MQTT_USERNAME: ${MQTT_USERNAME:-aquafarm_device}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:-change-me}
+      JWT_SECRET: ${JWT_SECRET:-replace-with-a-long-random-secret-at-least-32-chars}
+      AI_SERVICE_URL: ${AI_SERVICE_URL:-http://ai-service:8001}
+      CORS_ORIGINS: http://localhost:5173,http://localhost:${FRONTEND_PORT:-5173}
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      mqtt:
+        condition: service_started
+      ai-service:
+        condition: service_started
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE: ${VITE_API_BASE:-http://localhost:8080}
+    ports:
+      - "${FRONTEND_PORT:-5173}:80"
+    depends_on:
+      - backend
+
+  simulator:
+    build: ./simulator
+    environment:
+      MQTT_BROKER: mqtt
+      MQTT_PORT: 1883
+      MQTT_USERNAME: ${MQTT_USERNAME:-aquafarm_device}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:-change-me}
+      BACKEND_URL: http://backend:8080
+      SIM_FARM_NAME: BlueDelta Aquafarm
+    depends_on:
+      - mqtt
+      - backend
+    profiles: ["sim"]

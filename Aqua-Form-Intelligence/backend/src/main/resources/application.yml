@@ -1,0 +1,50 @@
+﻿spring:
+  application:
+    name: aquafarm-backend
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/aquafarm}
+    username: ${DB_USER:aquafarm}
+    password: ${DB_PASSWORD:change-me}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+    open-in-view: false
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+server:
+  port: ${SERVER_PORT:8080}
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:replace-with-a-long-random-secret-at-least-32-chars}
+    expiration-minutes: ${JWT_EXPIRATION_MINUTES:480}
+  cors:
+    origins: ${CORS_ORIGINS:http://localhost:5173}
+  ai:
+    base-url: ${AI_SERVICE_URL:http://localhost:8001}
+  mqtt:
+    broker: ${MQTT_BROKER:tcp://localhost:1883}
+    client-id: ${MQTT_CLIENT_ID:aquafarm-backend}
+    username: ${MQTT_USERNAME:aquafarm_device}
+    password: ${MQTT_PASSWORD:change-me}
+    topic: ${MQTT_TOPIC:aquafarm/telemetry/#}
+    enabled: ${MQTT_ENABLED:true}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
